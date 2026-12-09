@@ -6,31 +6,29 @@ Live: https://rehab-easy.rehabeasyapp.workers.dev
 
 ## What it does
 
-- Three roles: **Admin**, **Doctor**, **Patient**.
-- Doctor signup (name, phone, email, OTP, PIN) — pending until an Admin
-  approves. Login is phone + PIN, then OTP.
-- Patient records with documentation, history, assessment plan and
-  treatment weeks. Patients join only when a doctor has added them
-  (name and phone both match).
-- Treatment sessions only — no appointments and no payments.
-- Sessions last 1 hour from last activity; after expiry, PIN-only
-  re-entry (no OTP again).
-- Daily automatic cloud backup at 03:19 PKT.
+- 3 roles: Admin, Doctor, Patient
+- Doctor signup (Name, Phone, Email, OTP, PIN) — Pending until the Admin approves
+- Patient records in a fixed order: Documentation, History, Assessment Plan, Treatment Plan weeks
+- Treatment sessions with 1-hour sliding expiry and PIN-only re-entry
+- OTP login (6 digits, 2 minutes, single-use); 3 wrong tries = 15-minute lock
+- Per-doctor isolation: a doctor only sees their own patients; a patient only sees their own record
+- Cloud backup with daily auto-backup at 03:19 PKT, last 10 kept, restore needs `RESTORE` + SHA-256 check
+- No appointments and no payments — treatment sessions only
+- No media count or file-size limits
 
-## Tech
+## Layout
 
-Cloudflare Workers + D1 (free tier), static frontend in `public/`.
+- Repo root — the live app: Cloudflare Worker API (`src/`), D1 schema (`migrations/`), static frontend (`public/`), deploy docs and `wrangler.toml`. Deploy with `wrangler deploy`. Secrets (Brevo key) are set with `wrangler secret put` and never live in any file here.
+- `app/` — the original fullstack app source (React client + server actions + Drizzle migrations).
+- `android/` — standalone Android wrapper (WebView + on-device storage). Build with `./build-apk.sh`.
+- `daily-log/` — a short entry for each day of work on this project.
 
-- `src/index.js` — Worker API (49 actions).
-- `migrations/0001_init.sql` — D1 schema (13 tables).
-- `public/` — frontend (index, auth, admin, doctor, patient, settings).
-- `wrangler.toml` — Worker config, D1 binding, daily backup cron.
-
-## Deploy
+## Deploy (Cloudflare)
 
 ```bash
+npx wrangler d1 execute rehab-easy --remote --file=migrations/0001_init.sql
+npx wrangler secret put BREVO_API_KEY
 npx wrangler deploy
 ```
 
-Secrets are set with `npx wrangler secret put BREVO_API_KEY` (and the
-optional S3 secrets) — never put a secret in any file in this repo.
+See `DEPLOY.md` for the full steps.

@@ -1,0 +1,9 @@
+{
+  "description": "Rehab Easy is a free digital patient-records system for physiotherapy clinics and doctors, with Doctor, Patient and Admin users, patient records, treatment plans, cloud backup and an admin panel.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": ["rehab-easy-auto-backup"],
+  "name": "Rehab Easy",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "rehab-easy"
+}

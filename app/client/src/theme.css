@@ -1,0 +1,518 @@
+@import url('https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500;600;700;800;900&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 42px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+  --font-display: "Libre Franklin", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  /* Midnight aurora identity: deep navy → royal blue → violet, with a
+     fresh teal for positive states. Soft periwinkle-tinted surfaces keep
+     the app calm and premium rather than clinical. */
+  --bg: #edf0fa;
+  --surface: #ffffff;
+  --surface-alt: #e4eaf8;
+  --text: #0a1836;
+  --dim: #5d6b8c;
+  --border: #d9e1f4;
+  --accent: #2456e6;
+  --accent-strong: #16307a;
+  --accent-soft: #dfe8ff;
+  --gradient: linear-gradient(120deg, #081c5c 0%, #1d4ed8 42%, #4f46e5 74%, #7c3aed 100%);
+  --gradient-soft: linear-gradient(120deg, #dbe7ff 0%, #e6e0ff 100%);
+  --ok: #0b7a5c;
+  --ok-soft: #d7f5e9;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --danger: #c93a2c;
+  --danger-soft: #fbe9e6;
+  --radius: 28px;
+  --shadow-card: 0 1px 2px rgba(10, 32, 92, 0.05), 0 12px 32px -12px rgba(10, 32, 92, 0.16);
+  --shadow-lift: 0 2px 4px rgba(10, 32, 92, 0.06), 0 20px 44px -14px rgba(10, 32, 92, 0.28);
+  --shadow-pop: 0 24px 60px -16px rgba(6, 18, 54, 0.4);
+  --shadow-btn: 0 10px 24px -8px rgba(29, 78, 216, 0.55);
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-alt);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #060d22;
+    --surface: #0f1c3d;
+    --surface-alt: #182a56;
+    --text: #e9eefc;
+    --dim: #a8b6d8;
+    --border: #26365f;
+    --accent: #7aa5ff;
+    --accent-strong: #c9d9ff;
+    --accent-soft: #1c2f5e;
+    --gradient-soft: linear-gradient(120deg, #16294f 0%, #241a4d 100%);
+    --ok: #4ade9e;
+    --ok-soft: #0f3527;
+    --warn: #f2b04e;
+    --warn-soft: #3a2a10;
+    --danger: #ff8f80;
+    --danger-soft: #3d1a14;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+    --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.35), 0 20px 44px -14px rgba(0, 0, 0, 0.65);
+    --shadow-pop: 0 24px 60px -16px rgba(0, 0, 0, 0.75);
+    --shadow-btn: 0 10px 24px -8px rgba(37, 99, 235, 0.5);
+  }
+}
+
+/* Light / dark mode — the only appearance choice. There are no colour
+   themes: one fixed navy brand accent, switched light/dark by the
+   Dark / Light button in Settings, remembered on the device and applied
+   as data-mode on the app backdrop. These values are set on the backdrop
+   element itself, so they override the OS-based :root defaults in both
+   directions — Light chosen on a dark-mode phone still renders the
+   whole app light, and Dark on a light-mode phone renders it dark. */
+.app-backdrop[data-mode="light"] {
+  color-scheme: light;
+  --bg: #edf0fa;
+  --surface: #ffffff;
+  --surface-alt: #e4eaf8;
+  --text: #0a1836;
+  --dim: #5d6b8c;
+  --border: #d9e1f4;
+  --accent: #2456e6;
+  --accent-strong: #16307a;
+  --accent-soft: #dfe8ff;
+  --gradient-soft: linear-gradient(120deg, #dbe7ff 0%, #e6e0ff 100%);
+  --ok: #0b7a5c;
+  --ok-soft: #d7f5e9;
+  --warn-soft: #fef3c7;
+  --danger-soft: #fbe9e6;
+  --shadow-card: 0 1px 2px rgba(10, 32, 92, 0.05), 0 12px 32px -12px rgba(10, 32, 92, 0.16);
+  --shadow-lift: 0 2px 4px rgba(10, 32, 92, 0.06), 0 20px 44px -14px rgba(10, 32, 92, 0.28);
+  --shadow-pop: 0 24px 60px -16px rgba(6, 18, 54, 0.4);
+  --shadow-btn: 0 10px 24px -8px rgba(29, 78, 216, 0.55);
+}
+.app-backdrop[data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #060d22;
+  --surface: #0f1c3d;
+  --surface-alt: #182a56;
+  --text: #e9eefc;
+  --dim: #a8b6d8;
+  --border: #26365f;
+  --accent: #7aa5ff;
+  --accent-strong: #c9d9ff;
+  --accent-soft: #1c2f5e;
+  --gradient-soft: linear-gradient(120deg, #16294f 0%, #241a4d 100%);
+  --ok: #4ade9e;
+  --ok-soft: #0f3527;
+  --warn: #f2b04e;
+  --warn-soft: #3a2a10;
+  --danger: #ff8f80;
+  --danger-soft: #3d1a14;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+  --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.35), 0 20px 44px -14px rgba(0, 0, 0, 0.65);
+  --shadow-pop: 0 24px 60px -16px rgba(0, 0, 0, 0.75);
+  --shadow-btn: 0 10px 24px -8px rgba(37, 99, 235, 0.5);
+}
+.app-backdrop[data-mode="light"] .glass-nav {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.65);
+  box-shadow: 0 18px 40px -10px rgba(8, 24, 70, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.app-backdrop[data-mode="dark"] .glass-nav {
+  background: rgba(13, 25, 55, 0.78);
+  border-color: rgba(90, 120, 200, 0.35);
+  box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(160, 185, 255, 0.15);
+}
+@media (min-width: 768px) {
+  /* Light mode is light everywhere, laptop included: a soft periwinkle
+     backdrop around the app column, never the dark navy one. */
+  .app-backdrop[data-mode="light"] {
+    background: linear-gradient(160deg, #c9d6f8 0%, #d9e2fb 48%, #e3dcfa 100%);
+  }
+  .app-backdrop[data-mode="dark"] {
+    background: linear-gradient(160deg, #02061a 0%, #050f2e 52%, #0d0724 100%);
+  }
+}
+
+/* Mobile-app frame: the app lives in one centred column at every size.
+   On phone it fills the screen; on tablet/desktop a deep-navy backdrop
+   surrounds the column so it reads as an app, not a stretched website. */
+.app-backdrop {
+  background: var(--bg);
+}
+.app-column {
+  background:
+    radial-gradient(120% 340px at 50% -60px, rgba(79, 70, 229, 0.1), transparent 70%),
+    var(--bg);
+}
+
+/* Native-app shell (signed-in app): the frame is exactly the viewport
+   height and never scrolls or rubber-bands itself. Only the content
+   region inside scrolls, so the top of the screen and the bottom nav
+   stay pinned like a native app instead of the whole page moving. */
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.app-scroll-region {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+/* Overflow guards: nothing inside the app may ever widen a screen past the
+   phone's width. The column and its wrappers clip horizontal overflow, and
+   grid items may always shrink below their content's min-content size, so a
+   long unbroken line (an email address, a phone + email line) truncates or
+   wraps instead of pushing headings, cards and the bottom nav off-screen. */
+.hatch-space-root,
+.app-backdrop,
+.app-column {
+  overflow-x: clip;
+  max-width: 100%;
+}
+.app-column .grid > * {
+  min-width: 0;
+}
+.app-column :where(p, span, li, h1, h2, h3, h4) {
+  overflow-wrap: break-word;
+}
+@media (min-width: 768px) {
+  .app-backdrop {
+    background: linear-gradient(160deg, #071638 0%, #0c2160 48%, #2a1650 100%);
+  }
+  .app-column {
+    border-left: 1px solid rgba(130, 160, 230, 0.35);
+    border-right: 1px solid rgba(130, 160, 230, 0.35);
+    box-shadow: 0 0 80px rgba(2, 8, 30, 0.6);
+  }
+}
+@media (prefers-color-scheme: dark) and (min-width: 768px) {
+  .app-backdrop {
+    background: linear-gradient(160deg, #02061a 0%, #050f2e 52%, #0d0724 100%);
+  }
+  .app-column {
+    border-left-color: rgba(90, 120, 200, 0.28);
+    border-right-color: rgba(90, 120, 200, 0.28);
+    box-shadow: 0 0 80px rgba(0, 0, 0, 0.75);
+  }
+}
+
+/* Brand gradient helpers */
+.rehab-gradient {
+  background: var(--gradient);
+}
+.rehab-gradient-text {
+  background: var(--gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* Gradient text on a dark background: the brand gradient starts in deep
+   navy, which all but disappears on the dark backdrop (the Welcome
+   heading's first letters were effectively invisible). In dark mode the
+   text gradient switches to light sky → periwinkle → lavender tones so
+   every letter stays clearly readable. The data-mode rule wins over the
+   OS-based one in both directions, so Light chosen on a dark-mode phone
+   keeps the navy gradient. */
+@media (prefers-color-scheme: dark) {
+  .rehab-gradient-text {
+    background: linear-gradient(120deg, #8fb2ff 0%, #a5b4fc 48%, #c4b5fd 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+}
+.app-backdrop[data-mode="dark"] .rehab-gradient-text {
+  background: linear-gradient(120deg, #8fb2ff 0%, #a5b4fc 48%, #c4b5fd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.app-backdrop[data-mode="light"] .rehab-gradient-text {
+  background: var(--gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.btn-gradient {
+  box-shadow: var(--shadow-btn);
+}
+
+/* Soft white card with layered shadow — the 2026 health-app card.
+   Cards that are buttons lift gently on hover and settle on press. */
+.rehab-card {
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+button.rehab-card {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+button.rehab-card:hover {
+  box-shadow: var(--shadow-lift);
+  transform: translateY(-1px);
+}
+button.rehab-card:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Floating glass bottom navigation */
+.glass-nav {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 18px 40px -10px rgba(8, 24, 70, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+@media (prefers-color-scheme: dark) {
+  .glass-nav {
+    background: rgba(13, 25, 55, 0.78);
+    border-color: rgba(90, 120, 200, 0.35);
+    box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(160, 185, 255, 0.15);
+  }
+}
+
+/* Micro-interactions: every tappable element answers with a soft press,
+   and keyboard focus gets a clear brand ring. */
+@layer base {
+  html, body {
+    overflow-x: clip;
+  }
+  body {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.75rem;
+  }
+  button, a, select, summary, [role="button"] {
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease,
+      color 0.2s ease, border-color 0.2s ease, filter 0.2s ease, opacity 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled):active, a:active, [role="button"]:active {
+    transform: scale(0.98);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+  /* Clean form fields: grey, left-aligned placeholders; focus highlight. */
+  input::placeholder, textarea::placeholder {
+    color: var(--dim);
+    opacity: 0.75;
+    text-align: left;
+  }
+  input, textarea, select {
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+    outline: none;
+  }
+}
+
+/* Screen entrance for the signed-in app's tab switches only. The auth
+   screens (Welcome / Login / Sign Up) deliberately have NO entrance
+   animation: fading the whole screen in from transparent on every switch
+   made the background flash — the "blinking screen" seen when Login
+   opened — so those screens now appear instantly and stay static. */
+@keyframes rehab-screen-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.screen-in {
+  animation: rehab-screen-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Dialogs: backdrop fades, panel pops up gently. */
+@keyframes rehab-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rehab-dialog-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.dialog-backdrop { animation: rehab-backdrop-in 0.2s ease both; }
+.dialog-panel { animation: rehab-dialog-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Skeleton shimmer for loading states. */
+@keyframes rehab-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  border-radius: 18px;
+  background: linear-gradient(100deg, var(--surface-alt) 40%, var(--surface) 50%, var(--surface-alt) 60%);
+  background-size: 200% 100%;
+  animation: rehab-shimmer 1.4s linear infinite;
+}
+
+/* Success tick pop (saved confirmations). */
+@keyframes rehab-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pop-in { animation: rehab-pop 0.3s ease both; }
+
+/* Splash: ~1.6s smooth rotation, then fade — only on app open. */
+@keyframes rehab-splash {
+  0% { transform: rotate(-140deg) scale(0.7); opacity: 0; }
+  45% { transform: rotate(0deg) scale(1); opacity: 1; }
+  78% { transform: rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: rotate(10deg) scale(0.96); opacity: 0; }
+}
+.splash-logo {
+  animation: rehab-splash 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  filter: drop-shadow(0 18px 34px rgba(29, 78, 216, 0.4));
+}
+@keyframes rehab-splash-fade {
+  0%, 78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.splash-screen {
+  animation: rehab-splash-fade 1.6s ease both;
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion system: rich but cheap — transform/opacity only, short
+   durations, so low-end phones stay smooth.                        */
+/* ------------------------------------------------------------------ */
+
+/* Staggered list entrances: children of .stagger rise in one by one. */
+@keyframes rehab-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.stagger > * {
+  animation: rehab-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger > *:nth-child(1) { animation-delay: 0.02s; }
+.stagger > *:nth-child(2) { animation-delay: 0.07s; }
+.stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.stagger > *:nth-child(4) { animation-delay: 0.17s; }
+.stagger > *:nth-child(5) { animation-delay: 0.22s; }
+.stagger > *:nth-child(6) { animation-delay: 0.27s; }
+.stagger > *:nth-child(7) { animation-delay: 0.32s; }
+.stagger > *:nth-child(8) { animation-delay: 0.37s; }
+.stagger > *:nth-child(n+9) { animation-delay: 0.42s; }
+
+/* Auth screens: elements rise in gently, one by one — never a fade of
+   the whole screen (that was the login "blink"). */
+.rise-in > * {
+  animation: rehab-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rise-in > *:nth-child(1) { animation-delay: 0.03s; }
+.rise-in > *:nth-child(2) { animation-delay: 0.09s; }
+.rise-in > *:nth-child(3) { animation-delay: 0.15s; }
+.rise-in > *:nth-child(4) { animation-delay: 0.21s; }
+.rise-in > *:nth-child(5) { animation-delay: 0.27s; }
+.rise-in > *:nth-child(n+6) { animation-delay: 0.33s; }
+
+/* Expanding panels (add forms, restore form, confirm rows). */
+@keyframes rehab-expand {
+  from { opacity: 0; transform: translateY(-6px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.expand-in {
+  animation: rehab-expand 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+
+/* OTP boxes: a digit landing pops the box. */
+@keyframes rehab-otp-pop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+.otp-pop {
+  animation: rehab-otp-pop 0.22s ease both;
+}
+
+/* Bottom nav: the active tab's icon lifts and grows a touch. */
+.glass-nav button svg {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.glass-nav button[aria-current="page"] svg {
+  transform: translateY(-1px) scale(1.14);
+}
+
+/* Hero sheen: a slow light sweep across gradient headers. */
+@keyframes rehab-sheen {
+  from { transform: translateX(-130%) skewX(-18deg); }
+  to { transform: translateX(240%) skewX(-18deg); }
+}
+.hero-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  animation: rehab-sheen 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Success check draw-in for confirmation screens. */
+@keyframes rehab-check-pop {
+  0% { transform: scale(0.4) rotate(-14deg); opacity: 0; }
+  60% { transform: scale(1.12) rotate(3deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+.check-pop {
+  animation: rehab-check-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Welcome logo halo: a soft breathing glow (element-level, subtle). */
+@keyframes rehab-halo {
+  0%, 100% { opacity: 0.45; transform: scale(1.75); }
+  50% { opacity: 0.75; transform: scale(1.95); }
+}
+.halo-pulse {
+  animation: rehab-halo 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo, .splash-screen, .screen-in,
+  .dialog-backdrop, .dialog-panel, .pop-in, .skeleton,
+  .stagger > *, .rise-in > *, .expand-in, .otp-pop,
+  .hero-sheen, .check-pop, .halo-pulse {
+    animation: none;
+  }
+  button, a, select, summary, [role="button"], button.rehab-card {
+    transition: none;
+  }
+  button:not(:disabled):active, a:active, [role="button"]:active,
+  button.rehab-card:hover, button.rehab-card:active {
+    transform: none;
+  }
+}

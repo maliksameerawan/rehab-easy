@@ -1,0 +1,51 @@
+# Rehab Easy — Cloudflare Worker
+# Account: rehabeasyapp@gmail.com (ID 2d3d814cc0cf09430793f6a03ace8b3c)
+# D1 database: rehab-easy (ID 05eab77d-a805-4d33-adad-84d4a36c43be)
+# Region: Western Europe. Free plan: no card, no R2, nothing bought.
+#
+# Deploy:  npx wrangler deploy
+# Secrets (never in this file, never in chat):
+#   npx wrangler secret put BREVO_API_KEY
+#     -> paste the "Rehab Easy OTP" Brevo key from the Brevo dashboard
+#        (Settings -> API Keys). Free Brevo plan, 300 emails/day.
+# Optional Phase-2 file store (only if/when the media decision is made):
+#   npx wrangler secret put S3_ENDPOINT
+#   npx wrangler secret put S3_ACCESS_KEY
+#   npx wrangler secret put S3_SECRET_KEY
+#   (bucket name + region go in [vars] below — they are not secrets)
+
+name = "rehab-easy"
+main = "src/index.js"
+compatibility_date = "2026-12-07"
+compatibility_flags = ["nodejs_compat"]
+
+# Static frontend (built in parallel into ./public by the frontend agents).
+# The Worker handles /api/* and the daily cron; everything else is served
+# as static assets, with unknown paths falling back to index.html (SPA).
+# Deploy only after public/ exists — `wrangler deploy` fails if the
+# assets directory is missing.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Daily auto-backup: 03:19 PKT = 22:19 UTC (matches the live app's schedule).
+[triggers]
+crons = ["19 22 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rehab-easy"
+database_id = "05eab77d-a805-4d33-adad-84d4a36c43be"
+migrations_dir = "migrations"
+
+[vars]
+APP_NAME = "Rehab Easy"
+# Public web origin of the future Cloudflare frontend (Pages/Workers assets).
+# Until the frontend is deployed, the API answers CORS for any origin;
+# set this to the real origin and redeploy to lock it down (see src/index.js).
+PUBLIC_ORIGIN = ""
+# Phase-2 file store (leave empty = Phase 1, media URLs point at existing blob storage).
+S3_BUCKET = ""
+S3_REGION = ""

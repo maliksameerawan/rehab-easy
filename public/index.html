@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1530">
+  <meta name="description" content="Rehab Easy — free physiotherapy patient-records app for doctors and patients.">
+  <title>Rehab Easy</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-frame" id="app-frame">
+    <main id="app" aria-live="polite"></main>
+    <nav id="nav" class="bottom-nav" aria-label="Main navigation" hidden></nav>
+  </div>
+  <div id="dialog-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <noscript><p style="padding:24px;text-align:center">Rehab Easy needs JavaScript turned on.</p></noscript>
+
+  <!-- Load order matters: i18n first (RE.t), then the shell (app.js defines
+       RE + router + welcome/lock), then the feature modules that register
+       their screens on RE.screens. -->
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+  <script src="auth.js"></script>
+  <script src="doctor.js"></script>
+  <script src="admin.js"></script>
+  <script src="patient.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

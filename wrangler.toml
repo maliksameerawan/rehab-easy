@@ -42,10 +42,11 @@ migrations_dir = "migrations"
 
 [vars]
 APP_NAME = "Rehab Easy"
-# Public web origin of the future Cloudflare frontend (Pages/Workers assets).
-# Until the frontend is deployed, the API answers CORS for any origin;
-# set this to the real origin and redeploy to lock it down (see src/index.js).
-PUBLIC_ORIGIN = ""
-# Phase-2 file store (leave empty = Phase 1, media URLs point at existing blob storage).
+# Public web origin of the live Cloudflare frontend (Workers assets).
+# H4 (audit 2026-12-10): locked to the real live origin — CORS answers for
+# this origin only, never "*". Live origin confirmed from workspace records:
+# https://rehab-easy.rehabeasyapp.workers.dev
+PUBLIC_ORIGIN = "https://rehab-easy.rehabeasyapp.workers.dev"
+# Phase-2 file store (leave empty = Phase 1, media URLs point at existing blob).
 S3_BUCKET = ""
 S3_REGION = ""

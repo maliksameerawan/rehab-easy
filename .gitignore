@@ -5,13 +5,3 @@ node_modules/
 .env
 .env.*
 .DS_Store
-dist/
-*.apk
-debug.keystore
-*.log
-app.db
-blobs/
-.tsbuildinfo
-.generated/
-build/
-jdk-*/

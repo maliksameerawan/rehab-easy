@@ -244,7 +244,13 @@
   }
 
   /* ---------- media grid + viewer ---------- */
+  // M5 (audit 2026-12-10): only https:/blob: media URLs are rendered.
+  function safeMediaUrl(u) {
+    if (typeof u !== "string" || !u) return false;
+    try { var pr = new URL(u).protocol; return pr === "https:" || pr === "blob:"; } catch (e) { return false; }
+  }
   function mediaGridHtml(items) {
+    items = (items || []).filter(function (m) { return m && safeMediaUrl(m.storage_url); });
     if (!items || !items.length) return '<p class="re-empty">Nothing added yet.</p>';
     return '<div class="re-media-grid">' + items.map(function (m) {
       var isVid = m.media_type === "video";
@@ -264,6 +270,7 @@
     });
   }
   function openMediaViewer(m, onDeleted) {
+    if (!m || !safeMediaUrl(m.storage_url)) return;
     var isVid = m.media_type === "video";
     var body = isVid
       ? '<video src="' + esc(m.storage_url) + '" controls autoplay playsinline class="re-viewer-media"></video>'

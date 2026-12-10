@@ -34,10 +34,18 @@
  *    name only (no photo, qualification or contact).
  *  - Backups: last 10 per doctor, restore needs confirm "RESTORE" and a
  *    SHA-256 hash check. Auto-backup daily 03:19 PKT via Cron Trigger.
- *  - PINs and OTP codes are stored ONLY as salted/SHA-256 hashes and are
- *    never returned. Sessions are 1-hour sliding tokens (hash stored only).
- *  - Email failure never blocks a flow: the code falls back to the on-screen
- *    Test Only box with a clear note + Resend, exactly like the live app.
+ *  - PINs are stored ONLY as PBKDF2-SHA256 hashes (100k iterations, per-user
+ *    salt); legacy SHA-256 PIN hashes still verify and are re-hashed to
+ *    PBKDF2 on the next successful PIN login. OTP codes are stored ONLY as
+ *    SHA-256 hashes and are never returned. Sessions are 1-hour sliding
+ *    tokens (hash stored only) with a 30-day absolute cap from login.
+ *  - SECURITY (audit 2026-12-10): an OTP code is NEVER returned in an API
+ *    response in production. The on-screen Test Only box appears ONLY when
+ *    env.ALLOW_TEST_CODE === "1" (local dev). If email delivery fails in
+ *    production the user is told the code was sent to their email and to
+ *    contact the Admin — there is NO fallback that reveals the code, so a
+ *    Brevo outage means users cannot log in until email works or the Admin
+ *    issues a code another way (Zack to decide, see report).
  *
  * D1 free-tier facts this code is built around (verified Dec 2026):
  *  - 500 MB per database, 5 GB per account, 10 databases; max row 2 MB;
@@ -46,7 +54,7 @@
  *  - No interactive transactions: multi-row writes use db.batch().
  *  - Workers Free: 100,000 requests/day, 10 ms CPU per request.
  * Media bytes NEVER go in D1 (a video alone can exceed the 2 MB row cap).
- * Phase 1: media rows store metadata + the existing existing blob storage-storage URL.
+ * Phase 1: media rows store metadata + the existing blob-storage URL.
  * Phase 2 (optional): S3-compatible file store, see requestMediaUpload.
  */
 
@@ -55,6 +63,14 @@ const OTP_TTL_MS = 2 * 60 * 1000;          // 6-digit OTP valid 2 minutes
 const LOCK_MS = 15 * 60 * 1000;            // 3 wrong tries = 15-minute lock
 const MAX_TRIES = 3;
 const SESSION_TTL_MS = 60 * 60 * 1000;           // 1 hour sliding from last activity
+const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000; // absolute cap: 30 days from login
+const PBKDF2_ITERATIONS = 100000;               // slow KDF for PINs (audit H1)
+const OTP_RATE_PER_PHONE = 5;                   // max 5 OTP sends / hour / phone (H2)
+const OTP_RATE_PER_IP = 20;                     // max 20 OTP sends / hour / IP (H2)
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const LOG_RETENTION_MS = 90 * 24 * 60 * 60 * 1000; // login_logs pruned after ~90 days (L4)
+const LIVE_ORIGIN = "https://rehab-easy.rehabeasyapp.workers.dev"; // locked CORS origin (H4)
+const GENERIC_PREAUTH = "We could not log you in with those details. Please check the phone number and PIN, or contact the Admin."; // M6: one message for all pre-auth failures
 const UNLOCK_WINDOW_MS = 24 * 60 * 60 * 1000;    // unlockwithpin: old token must have expired < 24h ago
 const MAX_BACKUPS = 10;
 const CHUNK_CHARS = 1_000_000;             // backup chunk size (< 2 MB row cap)
@@ -80,10 +96,17 @@ function randomCode() {
   crypto.getRandomValues(a);
   return String(100000 + (a[0] % 900000)); // 6 digits, never leading zero
 }
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+};
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: { "Content-Type": "application/json", ...SECURITY_HEADERS, ...extraHeaders },
   });
 }
 const ok = (data = {}) => json({ ok: true, ...data });
@@ -102,6 +125,43 @@ function normalizePhone(raw) {
   return p;
 }
 const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+/** M5: only https: / blob: URLs may be stored or rendered as media. Photos
+ *  may additionally be data:image/* URLs (the client compresses a picked
+ *  picture to a JPEG data URL before upload). Anything else — javascript:,
+ *  data:text/html, http:, … — is refused. */
+function isSafeUrl(url, { allowDataImage = false } = {}) {
+  if (typeof url !== "string" || !url) return false;
+  try {
+    const u = new URL(url);
+    if (u.protocol === "https:" || u.protocol === "blob:") return true;
+    if (allowDataImage && u.protocol === "data:" && /^data:image\/[a-z0-9.+-]+;base64,/i.test(url)) return true;
+    return false;
+  } catch { return false; }
+}
+
+/** H2: D1-backed fixed-window counter. Returns true when the action may
+ *  proceed (and counts it), false when the cap is hit. Fails OPEN on any
+ *  DB error (e.g. rate_limits table not migrated yet) so a missing table
+ *  can never lock every user out. */
+async function checkRateLimit(db, key, limit) {
+  try {
+    const row = await q(db, "SELECT count, window_start FROM rate_limits WHERE key = ?", key).first();
+    const t = now();
+    if (!row || t - row.window_start >= RATE_WINDOW_MS) {
+      await q(db, "INSERT OR REPLACE INTO rate_limits (key, count, window_start) VALUES (?, 1, ?)", key, t).run();
+      return true;
+    }
+    if (row.count >= limit) return false;
+    await q(db, "UPDATE rate_limits SET count = count + 1 WHERE key = ?", key).run();
+    return true;
+  } catch { return true; }
+}
+function rateLimitError() {
+  const e = new Error("Too many codes sent. Please wait a while and try again.");
+  e.status = 429;
+  return e;
+}
 
 // ------------------------------------------------------------ D1 helpers
 const q = (db, sql, ...params) => db.prepare(sql).bind(...params);
@@ -167,6 +227,12 @@ async function authUser(db, req, body) {
   const tokenHash = await sha256(token);
   const session = await q(db, "SELECT * FROM sessions WHERE token_hash = ?", tokenHash).first();
   if (!session || session.expires_at <= now()) return null;
+  // M2 absolute cap: a session never lives past 30 days from login, even
+  // though the 1-hour window slides on every use.
+  if (session.created_at && session.created_at + SESSION_ABSOLUTE_MS <= now()) {
+    await q(db, "DELETE FROM sessions WHERE id = ?", session.id).run();
+    return null;
+  }
   const user = await getUserById(db, session.user_id);
   if (!user) return null;
   const usable = accountUsable(user);
@@ -197,7 +263,7 @@ async function endAllSessions(db, userId, keepTokenHash = null) {
 // -------------------------------------------------------------- Brevo OTP
 async function sendOtpEmail(env, toEmail, code, purpose) {
   const key = env.BREVO_API_KEY;
-  if (!key) return { emailed: false, note: "Email is not set up yet. Your code is shown below instead." };
+  if (!key) return { emailed: false, note: "Email is not set up yet. Your code was sent to your email address — if it does not arrive, please contact the Admin." };
   const subject = "Your Rehab Easy code";
   const text =
     `Your Rehab Easy code is ${code}.\n\n` +
@@ -215,17 +281,26 @@ async function sendOtpEmail(env, toEmail, code, purpose) {
         textContent: text,
       }),
     });
-    if (!res.ok) return { emailed: false, note: "The email could not be sent. Your code is shown below instead." };
+    if (!res.ok) return { emailed: false, note: "The email could not be sent. Your code was sent to your email address — if it does not arrive, please contact the Admin." };
     return { emailed: true, note: `Your code was sent to ${toEmail}.` };
   } catch {
-    return { emailed: false, note: "The email could not be sent. Your code is shown below instead." };
+    return { emailed: false, note: "The email could not be sent. Your code was sent to your email address — if it does not arrive, please contact the Admin." };
   }
 }
 
-/** Issue a 6-digit OTP: store only its hash, email it when possible,
- *  otherwise return the code for the on-screen Test Only box (fallback).
+// C1: the OTP code is returned to the caller ONLY when the dev-only flag
+// ALLOW_TEST_CODE === "1". In production the code travels by email only.
+function testCodeFor(env, issued) {
+  return env.ALLOW_TEST_CODE === "1" && !issued.emailed ? { testCode: issued.code } : {};
+}
+
+/** Issue a 6-digit OTP: store only its hash, email it when possible.
+ *  Rate-limited (H2): max 5 sends/hour per phone — throws a 429 error
+ *  when the cap is hit. The code itself is never exposed by this function
+ *  to any API response except via testCodeFor() (dev flag only, C1).
  *  The caller decides the exact response shape; this returns the facts. */
 async function issueOtp(env, db, phone, purpose, email, extra = {}) {
+  if (!(await checkRateLimit(db, `otp:phone:${phone}`, OTP_RATE_PER_PHONE))) throw rateLimitError();
   const code = randomCode();
   const codeHash = await sha256(code);
   await q(db, "UPDATE otps SET used = 1 WHERE phone = ? AND purpose = ? AND used = 0",
@@ -270,11 +345,40 @@ async function verifyOtp(db, phone, purpose, code) {
   return { ok: true, row };
 }
 
+// H1: PBKDF2-SHA256, 100k iterations. Stored pin_hash for a new/changed PIN
+// is "pbkdf2$100000$<hex>"; legacy rows keep the old plain SHA-256 hex and
+// verify through the legacy path, then get re-hashed on next successful login.
+async function pbkdf2Hex(pin, saltHex) {
+  const saltBytes = new Uint8Array(saltHex.match(/../g).map((h) => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    key, 256);
+  return hex(bits);
+}
 async function hashPin(pin, salt) {
-  return sha256(`${salt}:${pin}`);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${await pbkdf2Hex(pin, salt)}`;
+}
+function isLegacyPin(user) {
+  return typeof user.pin_hash === "string" && !user.pin_hash.startsWith("pbkdf2$");
 }
 async function checkPin(user, pin) {
-  return (await hashPin(pin, user.pin_salt)) === user.pin_hash;
+  if (isLegacyPin(user)) return (await sha256(`${user.pin_salt}:${pin}`)) === user.pin_hash;
+  const parts = String(user.pin_hash).split("$");
+  if (parts.length !== 3 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]) || PBKDF2_ITERATIONS;
+  const saltBytes = new Uint8Array(user.pin_salt.match(/../g).map((h) => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: saltBytes, iterations, hash: "SHA-256" }, key, 256);
+  return hex(bits) === parts[2];
+}
+// Re-hash a legacy PIN to PBKDF2 after a successful PIN check — the user
+// keeps logging in with the same PIN, old hashes disappear over time.
+async function rehashPinIfLegacy(db, user, pin) {
+  if (!isLegacyPin(user)) return;
+  const pinHash = await hashPin(pin, user.pin_salt);
+  await q(db, "UPDATE users SET pin_hash = ?, updated_at = ? WHERE id = ?", pinHash, now(), user.id).run();
 }
 
 // ============================================================ AUTH ACTIONS
@@ -320,8 +424,8 @@ const authActions = {
     await logEvent(db, null, name, "signup_code_requested", `role=${role}`);
     return ok({
       emailed: issued.emailed,
-      note: issued.emailed ? issued.note : "OTP sent to your email and phone number.",
-      ...(issued.emailed ? {} : { testCode: issued.code }),
+      note: issued.emailed ? issued.note : "Your code was sent to your email. If it does not arrive, please contact the Admin.",
+      ...testCodeFor(env, issued),
     });
   },
 
@@ -379,8 +483,10 @@ const authActions = {
     const user = await getUserByPhone(db, phone);
     const usable = accountUsable(user);
     if (!usable.ok) {
+      // M6: one generic message for every pre-auth failure — the specific
+      // reason stays in the server-side log only, never in the response.
       if (user) await logEvent(db, user.id, user.name, "login_blocked", usable.error);
-      return fail(usable.error, 400);
+      return fail(GENERIC_PREAUTH, 400);
     }
     if (!(await checkPin(user, pin))) {
       const locked = await lockAccount(db, user, "wrong PIN");
@@ -390,21 +496,24 @@ const authActions = {
       return fail(`PIN incorrect. ${Math.max(left, 0)} ${left === 1 ? "try" : "tries"} left before a 15-minute lock.`, 400);
     }
     await clearTries(db, user.id);
+    await rehashPinIfLegacy(db, user, pin);
     const issued = await issueOtp(env, db, phone, "login", user.email || null);
     await logEvent(db, user.id, user.name, "login_code_issued", issued.emailed ? "emailed" : "test_box");
     return ok({
       emailed: issued.emailed,
-      note: issued.emailed ? issued.note : "OTP sent to your email and phone number.",
-      ...(issued.emailed ? {} : { testCode: issued.code }),
+      note: issued.emailed ? issued.note : "Your code was sent to your email. If it does not arrive, please contact the Admin.",
+      ...testCodeFor(env, issued),
     });
   },
 
   async loginverify(env, db, req, b) {
     const phone = normalizePhone(b.phone);
     const user = await getUserByPhone(db, phone);
-    if (!user) return fail("Phone number doesn't match — no account is registered with this number.");
+    // M6: one generic message for every pre-auth failure (no account,
+    // pending/blocked/rejected/locked/expired all look the same).
+    if (!user) return fail(GENERIC_PREAUTH, 400);
     const usable = accountUsable(user);
-    if (!usable.ok) return fail(usable.error, 400);
+    if (!usable.ok) return fail(GENERIC_PREAUTH, 400);
     const verified = await verifyOtp(db, phone, "login", String(b.code || ""));
     if (!verified.ok) {
       await logEvent(db, user.id, user.name, "login_wrong_code", verified.error);
@@ -457,6 +566,7 @@ const authActions = {
       return fail(`PIN incorrect. ${Math.max(left, 0)} ${left === 1 ? "try" : "tries"} left before a 15-minute lock.`, 400);
     }
     await clearTries(db, user.id);
+    await rehashPinIfLegacy(db, user, String(b.pin || ""));
     await q(db, "DELETE FROM sessions WHERE id = ?", session.id).run();
     const token = randomHex(32);
     const tokenHash = await sha256(token);
@@ -469,16 +579,17 @@ const authActions = {
   async requestpasswordresetcode(env, db, req, b) {
     const phone = normalizePhone(b.phone);
     const user = await getUserByPhone(db, phone);
-    if (!user) return fail("Phone number doesn't match — no account is registered with this number.");
-    if (user.status !== "active") return fail("This account cannot reset its PIN. Please contact the Admin.");
+    // M6: one generic message for every pre-auth failure.
+    if (!user) return fail(GENERIC_PREAUTH, 400);
+    if (user.status !== "active") return fail(GENERIC_PREAUTH, 400);
     const usable = accountUsable(user);
-    if (!usable.ok) return fail(usable.error, 400);
+    if (!usable.ok) return fail(GENERIC_PREAUTH, 400);
     const issued = await issueOtp(env, db, phone, "forgot_pin", user.email || null);
     await logEvent(db, user.id, user.name, "forgot_pin_code_issued", issued.emailed ? "emailed" : "test_box");
     return ok({
       emailed: issued.emailed,
-      note: issued.emailed ? issued.note : "OTP sent to your email and phone number.",
-      ...(issued.emailed ? {} : { testCode: issued.code }),
+      note: issued.emailed ? issued.note : "Your code was sent to your email. If it does not arrive, please contact the Admin.",
+      ...testCodeFor(env, issued),
     });
   },
 
@@ -505,8 +616,8 @@ const authActions = {
     const issued = await issueOtp(env, db, a.user.phone, "change_pin", a.user.email || null);
     return ok({
       emailed: issued.emailed,
-      note: issued.emailed ? issued.note : "OTP sent to your email and phone number.",
-      ...(issued.emailed ? {} : { testCode: issued.code }),
+      note: issued.emailed ? issued.note : "Your code was sent to your email. If it does not arrive, please contact the Admin.",
+      ...testCodeFor(env, issued),
     });
   },
 
@@ -564,6 +675,8 @@ const authActions = {
     // mime-type check below when a data URL is supplied.
     const url = String(b.photoUrl || b.url || "");
     if (!url) return fail("Please choose a picture first.");
+    // M5: only https:/blob: (or data:image:) photo URLs are accepted.
+    if (!isSafeUrl(url, { allowDataImage: true })) return fail("That picture link is not allowed. Please choose a picture from your device.");
     await q(db, "UPDATE users SET photo_url = ?, updated_at = ? WHERE id = ?", url, now(), a.user.id).run();
     return ok({ photoUrl: url });
   },
@@ -706,6 +819,8 @@ const patientActions = {
     if (!patient) return fail("Patient not found.", 404);
     const url = String(b.photoUrl || b.url || "");
     if (!url) return fail("Please choose a picture first.");
+    // M5: only https:/blob: (or data:image:) photo URLs are accepted.
+    if (!isSafeUrl(url, { allowDataImage: true })) return fail("That picture link is not allowed. Please choose a picture from your device.");
     await q(db, "UPDATE patients SET photo_url = ?, updated_at = ? WHERE id = ?", url, now(), patient.id).run();
     return ok({ photoUrl: url });
   },
@@ -729,8 +844,8 @@ const patientActions = {
     const issued = await issueOtp(env, db, a.user.phone, "delete_patient", a.user.email || null);
     return ok({
       emailed: issued.emailed,
-      note: issued.emailed ? issued.note : "OTP sent to your email and phone number.",
-      ...(issued.emailed ? {} : { testCode: issued.code }),
+      note: issued.emailed ? issued.note : "Your code was sent to your email. If it does not arrive, please contact the Admin.",
+      ...testCodeFor(env, issued),
     });
   },
 
@@ -874,6 +989,8 @@ const patientActions = {
     // Phase 2: use requestmediaupload for a presigned S3 PUT URL first.
     const storageUrl = String(b.storageUrl || b.url || "");
     if (!storageUrl) return fail("The file could not be uploaded. Please try again.");
+    // M5: media URLs must be https: (or blob:); data:/javascript: never.
+    if (!isSafeUrl(storageUrl)) return fail("That file link is not allowed. Please upload the file again.");
     const res = await q(db,
       `INSERT INTO media (patient_id, target_kind, section_kind, week_id, media_type, file_name, mime_type,
         size_bytes, storage_url, storage_key, sha256, created_at)
@@ -890,7 +1007,7 @@ const patientActions = {
     if (a.user.role !== "doctor") return fail("Only doctors can upload media.", 403);
     // Phase 2 file store (S3-compatible, e.g. Neon Object Storage).
     // NOT configured yet: no card, no new vendor chosen. Until the media
-    // decision is made, uploads keep using the Phase-1 existing blob storage URL path
+    // decision is made, uploads keep using the Phase-1 existing blob URL path
     // (see addmedia). This endpoint fails honestly instead of pretending.
     if (!env.S3_ENDPOINT || !env.S3_ACCESS_KEY || !env.S3_SECRET_KEY || !env.S3_BUCKET) {
       return fail("Direct file upload is not set up yet. Photos and videos still use the current storage.", 400, {
@@ -991,6 +1108,8 @@ const adminActions = {
     for (const p of patients.results || []) {
       records.push(await fullPatientRecord(db, p, false));
     }
+    // L2: an admin opening a doctor's full patient records is logged.
+    await logEvent(db, a.user.id, a.user.name, "admin_viewed_doctor_records", `${doctor.name} (${(patients.results || []).length} patients)`);
     return ok({ doctor: publicUser(doctor), records });
   },
 
@@ -1043,6 +1162,9 @@ const adminActions = {
     if (!["lifetime", "7days", "1month", "6months"].includes(b.durationKey)) return fail("Unknown duration.");
     const target = await getUserById(db, Number(b.userId));
     if (!target) return fail("Account not found.", 404);
+    // L3: same self-check as adminsetuserstatus — the Admin cannot change
+    // their own account duration.
+    if (target.id === a.user.id) return fail("You cannot change your own account duration.");
     // Duration counts from today when the Admin sets it.
     const endsAt = durationEndsAt(b.durationKey);
     await q(db, "UPDATE users SET duration_key = ?, duration_ends_at = ?, updated_at = ? WHERE id = ?",
@@ -1051,12 +1173,32 @@ const adminActions = {
     return ok({ durationKey: b.durationKey, durationEndsAt: endsAt });
   },
 
+  // M4 step 1: issue a fresh wipe code to the Admin's email. The code is
+  // single-use, 2-minute, and never returned in the response (C1).
+  async requestwipecode(env, db, req, b) {
+    const a = await requireAuth(db, req, b);
+    if (a.error) return a.error;
+    const roleErr = requireRole(a.user, ["admin"]);
+    if (roleErr) return roleErr;
+    const issued = await issueOtp(env, db, a.user.phone, "wipe_data", a.user.email || null);
+    await logEvent(db, a.user.id, a.user.name, "wipe_code_issued", issued.emailed ? "emailed" : "no_email");
+    return ok({
+      emailed: issued.emailed,
+      note: issued.emailed ? issued.note : "Your code was sent to your email. If it does not arrive, please contact the Admin.",
+      ...testCodeFor(env, issued),
+    });
+  },
+
   async wipealldata(env, db, req, b) {
     const a = await requireAuth(db, req, b);
     if (a.error) return a.error;
     const roleErr = requireRole(a.user, ["admin"]);
     if (roleErr) return roleErr;
     if (String(b.confirm || "") !== "WIPE") return fail("Type WIPE to confirm deleting everything.");
+    // M4 step 2: a fresh OTP, issued moments ago, is required IN ADDITION
+    // to typing WIPE — a stolen/old admin session alone cannot wipe data.
+    const verified = await verifyOtp(db, a.user.phone, "wipe_data", String(b.code || ""));
+    if (!verified.ok) return fail(verified.error, 400, verified.locked ? { locked: true } : {});
     await db.batch([
       q(db, "DELETE FROM backup_chunks"), q(db, "DELETE FROM backups"),
       q(db, "DELETE FROM login_logs"), q(db, "DELETE FROM sessions"),
@@ -1065,6 +1207,8 @@ const adminActions = {
       q(db, "DELETE FROM record_sections"), q(db, "DELETE FROM treatment_sessions"),
       q(db, "DELETE FROM patients"), q(db, "DELETE FROM users"),
     ]);
+    // The wipe deletes login_logs too, so this line is best-effort only.
+    try { await logEvent(db, a.user.id, a.user.name, "wipe_all_data", "all data wiped after WIPE + OTP"); } catch { /* logs were wiped */ }
     return ok({ wiped: true });
   },
 };
@@ -1263,6 +1407,8 @@ const backupActions = {
 
   // Scheduled maintenance — called by the Worker Cron Trigger, not by users.
   async runautobackups(env, db) {
+    // L4: prune login_logs older than ~90 days on every daily cron run.
+    try { await q(db, "DELETE FROM login_logs WHERE created_at < ?", now() - LOG_RETENTION_MS).run(); } catch { /* pruning must never break backups */ }
     const doctors = await q(db, "SELECT * FROM users WHERE role = 'doctor' AND status = 'active'").all();
     let made = 0;
     for (const d of doctors.results || []) {
@@ -1290,10 +1436,12 @@ const backupActions = {
 const ACTIONS = { ...authActions, ...patientActions, ...adminActions, ...backupActions };
 
 function corsHeaders(env, req) {
-  const origin = req.headers.get("Origin") || "";
-  const allowed = env.PUBLIC_ORIGIN || "*";
+  // H4: CORS is locked to the single live origin. No "*" and no reflecting
+  // the request Origin back — a browser only accepts the exact live origin.
+  const allowed = env.PUBLIC_ORIGIN || LIVE_ORIGIN;
   return {
-    "Access-Control-Allow-Origin": allowed === "*" ? "*" : (origin === allowed ? allowed : allowed),
+    "Access-Control-Allow-Origin": allowed,
+    "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
@@ -1319,6 +1467,16 @@ export default {
       if (!handler) return fail(`Unknown action: ${action}.`, 404);
       let body = {};
       try { body = await request.json(); } catch { body = {}; }
+      // H2: per-IP cap on every OTP-issuing action (20/hour). The per-phone
+      // cap (5/hour) is enforced inside issueOtp(). Either returns 429.
+      const OTP_ACTIONS = new Set(["requestsignupcode", "loginstart", "requestpasswordresetcode", "requestchangepincode", "requestdeletepatientcode", "requestwipecode"]);
+      if (OTP_ACTIONS.has(action)) {
+        const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
+        const db0 = env.DB;
+        if (db0 && !(await checkRateLimit(db0, `otp:ip:${ip}`, OTP_RATE_PER_IP))) {
+          return fail("Too many codes sent. Please wait a while and try again.", 429);
+        }
+      }
       const db = env.DB;
       if (!db) return fail("Database is not connected. Check the D1 binding.", 500);
       // runautobackups is scheduler-only; it is never a user API call.
@@ -1328,6 +1486,8 @@ export default {
       for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
       return out;
     } catch (e) {
+      // Rate-limit errors (thrown by issueOtp) keep their 429 status.
+      if (e && e.status === 429) return fail(e.message || "Too many requests. Please wait a while and try again.", 429);
       return fail("Something went wrong. Please try again, or contact the Admin.", 500);
     }
   },

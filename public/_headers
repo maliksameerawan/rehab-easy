@@ -1,0 +1,8 @@
+# Rehab Easy static assets — security headers (audit 2026-12-10, M3).
+# API responses get the same headers from json() in src/index.js.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: blob: data:; media-src 'self' https: blob: data:; connect-src 'self' https://rehab-easy.rehabeasyapp.workers.dev; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains

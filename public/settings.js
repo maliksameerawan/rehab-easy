@@ -48,9 +48,8 @@
  *   Wrong PIN / wrong OTP show the server's own error text verbatim
  *   (it already carries the tries left). 3 wrong tries = 15-minute
  *   lock (server-side). OTP is 6 digits, 2 minutes, single-use.
- *   When email cannot be sent the server returns testCode and the
- *   amber "Test Only" box is shown; when emailed:true there is no
- *   testCode and the box stays hidden.
+ *   The server returns testCode ONLY in local dev (ALLOW_TEST_CODE=1);
+ *   in production there is no testCode and the box stays hidden.
  *
  * THEME: ONLY Dark / Light. One single toggle button. No Ocean,
  * Forest, Plum, Sunset, Slate or any other theme exists anywhere.
@@ -402,7 +401,7 @@
     });
 
     /* Step 2 — request the change_pin OTP. Test Only box ONLY when
-     * the server returns testCode (emailed:false); hidden when emailed. */
+     * the server returns testCode (local dev only); hidden otherwise. */
     async function requestOtp() {
       try {
         var r = await api("requestchangepincode", {});

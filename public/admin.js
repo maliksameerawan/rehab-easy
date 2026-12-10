@@ -168,6 +168,8 @@
   function avatarHtml(user, size) {
     var px = size || 56;
     var photo = user && user.photo_url ? String(user.photo_url) : "";
+    // M5: only https:/blob:/data:image: photo URLs are rendered as <img src>.
+    if (photo) { try { var pr = new URL(photo).protocol; if (!(pr === "https:" || pr === "blob:" || /^data:image\//i.test(photo))) photo = ""; } catch (e) { photo = ""; } }
     var inner = photo
       ? '<img src="' + esc(photo) + '" alt="" class="re-avatar-img" />'
       : '<span class="re-avatar-initials">' + esc(initials(user && user.name)) + "</span>";

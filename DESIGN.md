@@ -55,7 +55,7 @@ one photo, let alone a video.
 - **R2 would be the natural Cloudflare home (10 GB free) — but it
   needs a card/PayPal on file to enable, even for $0 use.** Zack's
   rule is no card, so R2 is out for now.
-- **Phase 1 (this pack): media bytes stay in the existing existing blob storage
+- **Phase 1 (this pack): media bytes stay in the existing blob
   storage.** The `media` table stores file_name, mime_type, size,
   SHA-256 and the blob URL; the Worker never receives media bytes.
   Nothing new to buy, nothing new to trust, no migration of bytes.

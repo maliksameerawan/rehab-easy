@@ -124,8 +124,14 @@
 
   /* Read-only media grid. No headings or limit lines are rendered here;
    * the caller only renders the "Media" heading when items exist. */
+  // M5 (audit 2026-12-10): only https:/blob: media URLs are rendered.
+  // Anything else (javascript:, data:text/html, http:) is dropped.
+  function safeMediaUrl(u) {
+    if (typeof u !== "string" || !u) return false;
+    try { var pr = new URL(u).protocol; return pr === "https:" || pr === "blob:"; } catch (e) { return false; }
+  }
   function mediaGrid(items) {
-    items = (items || []).filter(function (m) { return m && m.storage_url; });
+    items = (items || []).filter(function (m) { return m && m.storage_url && safeMediaUrl(m.storage_url); });
     if (!items.length) return "";
     var html = '<div class="pe-media-grid">';
     items.forEach(function (m) {
@@ -245,6 +251,7 @@
     var user = profileState.user || {};
     var p = (profileState.record && profileState.record.patient) || {};
     var photo = user.photo_url || p.photo_url || "";
+    if (photo && !(function (u) { try { var pr = new URL(u).protocol; return pr === "https:" || pr === "blob:" || /^data:image\//i.test(u); } catch (e) { return false; } })(photo)) photo = "";
     var name = p.name || user.name || "";
     var firstName = String(name).trim().split(/\s+/)[0] || "";
 

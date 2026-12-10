@@ -732,9 +732,10 @@
        {patientId}, getMyRecord, saveSection, addWeek, addMedia,
        backupNow, listBackups, restoreBackup {backupId,confirm:"RESTORE"}.
      - Payments/appointments actions are REMOVED — do not call them.
-     - OTP responses carry { emailed, note, testCode? }: show the
-       amber Test Only box ONLY when emailed === false and testCode
-       is present; never show it when emailed === true.
+     - OTP responses carry { emailed, note, testCode? }: testCode is
+       returned ONLY in local dev (server flag ALLOW_TEST_CODE=1). Show
+       the amber Test Only box ONLY when testCode is present; never
+       show it when emailed === true or when there is no testCode.
      - Error shape: { ok:false, error:"<specific English message>" }.
        Always surface error verbatim (incl. tries-left / lock text).
    ============================================================ */

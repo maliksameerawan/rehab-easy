@@ -21,7 +21,7 @@
 --   00:00 UTC, queries fail past the cap). Text records for 15-20 doctors
 --   are kilobytes; media bytes NEVER go in D1 (see media.storage_url).
 -- * Photos/videos live OUTSIDE D1. Phase 1: the media row stores only
---   metadata + the existing existing blob storage-storage URL. Phase 2 (optional):
+--   metadata + the existing blob-storage URL. Phase 2 (optional):
 --   a no-card S3-compatible file store (e.g. Neon Object Storage, 5 GB
 --   free per research — verify in its dashboard before relying on it).
 -- * Backup snapshots are JSON, stored in ~1 MB chunks (backup_chunks)
@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS media (
   file_name    TEXT NOT NULL DEFAULT '',
   mime_type    TEXT NOT NULL DEFAULT '',
   size_bytes   INTEGER NOT NULL DEFAULT 0,
-  storage_url  TEXT NOT NULL DEFAULT '',           -- existing blob storage URL (Phase 1) or S3 URL (Phase 2)
+  storage_url  TEXT NOT NULL DEFAULT '',           -- existing blob URL (Phase 1) or S3 URL (Phase 2)
   storage_key  TEXT NOT NULL DEFAULT '',
   sha256       TEXT NOT NULL DEFAULT '',
   created_at   INTEGER NOT NULL
@@ -154,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_patient ON treatment_sessions (patient_i
 CREATE TABLE IF NOT EXISTS otps (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   phone       TEXT NOT NULL,
-  purpose     TEXT NOT NULL CHECK (purpose IN ('signup', 'login', 'forgot_pin', 'change_pin', 'delete_patient')),
+  purpose     TEXT NOT NULL CHECK (purpose IN ('signup', 'login', 'forgot_pin', 'change_pin', 'delete_patient', 'wipe_data')), -- wipe_data added 2026-12-10 (audit M4: fresh OTP before wipealldata)
   code_hash   TEXT NOT NULL,
   name        TEXT NOT NULL DEFAULT '',            -- signup only: pending account name
   email       TEXT NOT NULL DEFAULT '',            -- signup only: pending account email
@@ -236,4 +236,14 @@ CREATE INDEX IF NOT EXISTS idx_chunks_backup ON backup_chunks (backup_id, chunk_
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL DEFAULT ''
+);
+
+-- ---------------------------------------------------------- rate_limits
+-- H2 (audit 2026-12-10): fixed-window counters for OTP rate limiting.
+-- key is "otp:phone:<phone>" (max 5/hour) or "otp:ip:<ip>" (max 20/hour).
+-- Rows are tiny and overwritten each window; no retention pruning needed.
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key          TEXT PRIMARY KEY,
+  count        INTEGER NOT NULL DEFAULT 0,
+  window_start INTEGER NOT NULL
 );
